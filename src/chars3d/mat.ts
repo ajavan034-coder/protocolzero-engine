@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { STK } from "../look/outline";
 import { gradientMap } from "../look/toon";
+import { withShadowFloor } from "../look/shadows";
 
 /** global chars3d uniforms. uC3Res = render size ratio (only the aspect matters; widths are in 1080x1920 design px). */
 export const C3U = {
@@ -19,7 +20,7 @@ export function toonMat(color: THREE.ColorRepresentation, o: { map?: THREE.Textu
     color, map: o.map ?? null, gradientMap: gradientMap(o.steps ?? 3), vertexColors: !!o.vertexColors, side: o.side ?? THREE.FrontSide,
   });
   if (o.transparent) { m.transparent = true; m.depthWrite = false; m.alphaTest = 0.02; }
-  return m;
+  return withShadowFloor(m); // shadowed faces never pure black (look/shadows.ts SHADOW_FLOOR)
 }
 
 /** limb tube material: vertex colours per band; where aPat = 1 the band shows the pattern map (real colours) instead */
@@ -31,7 +32,7 @@ export function limbMat(map: THREE.Texture | null, steps = 3) {
       "#ifdef USE_MAP\n\tvec4 c3Tex = texture2D( map, vMapUv );\n\tdiffuseColor.rgb *= mix( vec3( 1.0 ), c3Tex.rgb, vPat );\n#endif");
   };
   m.customProgramCacheKey = () => "c3limb";
-  return m;
+  return withShadowFloor(m);
 }
 
 const HULL_V = /* glsl */ `

@@ -9,6 +9,7 @@ import { getInputProps } from "remotion";
 import type { BuildName, CharSpec, HairStyle } from "./types";
 import { Char3DRig } from "./rig";
 import { checkRigs } from "./qa";
+import { rigSubjects } from "../look/camguard";
 
 export type OutfitLike = {
   jacket?: string; pants?: string; boots?: string; hair?: string; hairStyle?: string; skin?: string; build?: string;
@@ -59,6 +60,8 @@ export class Char3DPool {
   }
   /** numeric QA of every rig used this frame (call after end()); see qa.ts */
   check() { return checkRigs([...this.rigs].filter(([k]) => this.used.has(k))); }
+  /** camera-guard subjects (look/camguard.ts) of every rig used this frame */
+  camSubjects() { const e = [...this.rigs].filter(([k]) => this.used.has(k)); return rigSubjects(e.map(([, r]) => r), e.map(([k]) => k)); }
   /** rigs used this frame */
   usedRigs() { return [...this.rigs].filter(([k]) => this.used.has(k)).map(([, r]) => r); }
   dispose() { for (const r of this.rigs.values()) r.dispose(); this.rigs.clear(); }

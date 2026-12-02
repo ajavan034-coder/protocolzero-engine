@@ -8,3 +8,5 @@ export * from "./camera";
 export * from "./face";
 export { LookFX } from "./fx";
 export { LensBlur, GrainEffect } from "./lensblur";
+export * from "./camguard";
+export * from "./shadows";

@@ -16,6 +16,7 @@ import { NOINK } from "./ink";
 import { Particles, Glows, stars, type Pt, type Glow } from "./fx3d";
 import { Q } from "./quality";
 import { Char3DPool } from "../../chars3d";
+import { fitShadow, shadowFixEnabled } from "../../look/shadows";
 import { stage, type Api, type PropCmd } from "./cast";
 import { FPS, SHOTS, camAt, Sky, Loc, WALL, BAKERY, TV, RADIO1, BED, SCH, type V3 } from "./story";
 
@@ -468,6 +469,11 @@ export class World {
     return p;
   }
 
+  private curLoc: Loc | null = null;
+  /** camera-guard inputs (look/camguard.ts): the characters posed this frame, and the visible location's geometry */
+  camSubjects() { return this.chars.camSubjects(); }
+  occluders(): THREE.Object3D[] { return this.curLoc ? [this.groups[this.curLoc]] : []; }
+
   update(id: number, f: number, cam: THREE.PerspectiveCamera, scene: THREE.Scene, renderH: number) {
     const t = f / FPS, s = SHOTS[id - 1], L = LIGHTS[s.light], SK = SKIES[s.sky];
     const c = camAt(id, f, Q().shake);
@@ -478,15 +484,20 @@ export class World {
     const focus = V(...c.look).sub(cam.position).normalize().multiplyScalar(Math.min(dist0, 7)).add(cam.position), dist = dist0;
     cam.layers.enable(NOINK);
     for (const k of Object.keys(this.groups) as Loc[]) this.groups[k].visible = k === s.loc;
+    this.curLoc = s.loc;
     const sunDir = this.shotSun(id);
     this.hemi.intensity = s.light === "night" ? 0.85 : s.light === "dark" ? 0.75 : indoor ? 0.95 : 1.1;
     this.sun.color.set(L.sunCol); this.sun.intensity = L.sunI;
     const Rr = indoor ? 9 : THREE.MathUtils.clamp(dist * 1.2 + 10, 14, 90);
     const sc0 = indoor ? V(cam.position.x * 0.5 + c.look[0] * 0.5, 1.0, cam.position.z * 0.5 + c.look[2] * 0.5) : focus.clone().setY(Math.min(focus.y, 4));
-    this.sun.position.copy(sc0).addScaledVector(sunDir, indoor ? 40 : 250); this.sun.target.position.copy(sc0);
-    const shc = this.sun.shadow.camera;
-    shc.left = -Rr; shc.right = Rr; shc.top = Rr; shc.bottom = -Rr; shc.near = indoor ? 1 : 20; shc.far = indoor ? 90 : 600; shc.updateProjectionMatrix();
-    this.sun.shadow.bias = L.bias; this.sun.shadow.normalBias = L.normalBias * (Rr / 12);
+    // shadow camera fitted to the action area, texel-snapped, bias in texels (look/shadows.ts); --props shadowFix:false = old
+    if (shadowFixEnabled()) fitShadow(this.sun, { center: sc0, radius: Rr, dir: sunDir, depth: indoor ? 30 : 250, normalTexels: 2, depthTexels: 1.5 });
+    else {
+      this.sun.position.copy(sc0).addScaledVector(sunDir, indoor ? 40 : 250); this.sun.target.position.copy(sc0);
+      const shc = this.sun.shadow.camera;
+      shc.left = -Rr; shc.right = Rr; shc.top = Rr; shc.bottom = -Rr; shc.near = indoor ? 1 : 20; shc.far = indoor ? 90 : 600; shc.updateProjectionMatrix();
+      this.sun.shadow.bias = L.bias; this.sun.shadow.normalBias = L.normalBias * (Rr / 12);
+    }
     TONE.uLitCol.value.set(...L.lit); TONE.uShadeCol.value.set(...L.shade); TONE.uShadeLift.value.set(...L.lift);
     TONE.uLambert.value = L.lambert; TONE.uSideK.value = L.sideK; TONE.uTerm.value = L.term; TONE.uBounce.value.set(...LOOK[s.light].bounce); TONE.uSat.value = LOOK[s.light].sat;
     CHAR.uCharTint.value.set(...L.charTint); CHAR.uCharShade.value = L.charShade; CHAR.uGrad.value = L.charGrad;

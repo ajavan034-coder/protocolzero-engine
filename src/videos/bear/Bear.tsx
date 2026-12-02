@@ -15,7 +15,7 @@ import { Kit } from "./build";
 import { TOTAL, SHOTS, layersAt, flashAt, blackAt, camAt, FPS } from "./story";
 import { Q } from "./quality";
 import { TONE, CHAR } from "./shade";
-import { lookPreset, shotKey, KEYS, LookFX, cineDrift, twoToneFromKey, setStickerFromPreset, type KeyLight } from "../../look";
+import { lookPreset, shotKey, KEYS, LookFX, cineDrift, twoToneFromKey, setStickerFromPreset, camGuard, logCamGuard, setShadowFloor, type KeyLight, type CamGuardOpts } from "../../look";
 import { setChars3DViewport } from "../../chars3d";
 
 export const BEAR_FRAMES = TOTAL;
@@ -69,6 +69,11 @@ const shotKeyDir = (id: number, k: KeyLight) => {
   v = new THREE.Vector3(hx * Math.cos(el), Math.sin(el), hz * Math.cos(el)).normalize();
   dirCache.set(id, v); return v;
 };
+/** camera guard per shot (look/camguard.ts; default ON): e.g. { 7: { ecu: true } } for a deliberate extreme close-up,
+ *  { 3: { enabled: false } } to opt a shot out. Global opt-out: --props='{"camGuard":false}'. */
+const GUARD: Record<number, Partial<CamGuardOpts>> = {};
+const guard = (world: World, cam: THREE.PerspectiveCamera, id: number, f: number, main: THREE.Vector3) =>
+  logCamGuard("bear#" + id, f, camGuard(cam, { subjects: world.camSubjects(), main, occluders: world.occluders(), ...GUARD[id] }));
 type WorldPriv = { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; sunCache: Map<number, THREE.Vector3> };
 
 /** cinematic chain (default) */
@@ -99,6 +104,8 @@ const InnerLook: React.FC<{ id: number; kit: Kit; active: boolean }> = ({ id, ki
   setStickerFromPreset(L, renderH); setChars3DViewport(1080, 1920);
   const u = (f - s.a) / Math.max(1, s.b - s.a);
   if (sl.drift !== false) cineDrift(cam, target, u, { ...L.camera, seed: id * 1.7 });
+  guard(world, cam, id, f, target); // after every camera move: no faces filling the frame, no walls, main head in frame
+  setShadowFloor(key.fill, 0.28);   // shadowed character faces read as albedo x tinted fill, never black
   fx.update({ cam, focus: target, keyDir: kdir, frame: f, cInf: camAt(id, f).dof, glow: sl.glow });
   fx.lens.band = 0.3; // wide in-focus band around the main character's head: faces stay sharp
   return (<><primitive object={world.root} dispose={null} />{post}<Warmup /></>);
@@ -129,6 +136,7 @@ const InnerPlain: React.FC<{ id: number; kit: Kit; active: boolean }> = ({ id, k
   const renderH = gl.domElement.height || 1920 * q.dpr;
   const target = world.update(id, f, cam, scene, renderH);
   noInkFallback(world.root);
+  guard(world, cam, id, f, target); setShadowFloor("#6a7890", 0.24);
   const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
   fx.lens.focus = Math.max(0.2, target.clone().sub(cam.position).dot(fwd)); fx.lens.cInf = camAt(id, f).dof;
   gradeFor(fx.grade, SHOTS[id - 1].light === "golden" ? "golden" : "day");

@@ -292,3 +292,13 @@ Run after every pose, blend and IK (`solve.ts`; numbers in `LIM`):
 - Chibi arms are short: a two-handed hold of a big object may not reach (QA `reach`); the object stays at the hold centre.
 - Old shorts that read hand positions (`handW`) and place props there keep working; props placed from fixed points while the
   guard moved the hands (e.g. hands pushed out of the head) can now sit a few cm off the hand: check with `chars3dQA`.
+
+## Camera guard + shadow floor (2026-12-02)
+- **`Char3DPool.camSubjects()`** returns the guard subjects for every rig posed this frame (`look/camguard.ts`): head centre, head height in world units, chest point and body radius.
+  - Pool keys that end in a digit are extras. The guard never moves the camera for an extra; it hides the extra for the frame when it would fill or enter the lens.
+  - A named character that the lens sits inside (POV / over-the-shoulder) is also hidden for that frame, instead of showing the black inside of its ink hull.
+- **`toonMat` / `limbMat` now call `withShadowFloor`** (`look/shadows.ts`).
+  - Toon shading inside a cast shadow used to get only the hemisphere light, which is divided by π (about 0.06 × albedo), so faces and legs went black in the stairwell and classroom.
+  - Shadowed faces now get at least albedo × `SHADOW_FLOOR` (set each frame with `setShadowFloor(key.fill, 0.28)`).
+  - Opt out with `--props='{"shadowFix":false}'`.
+- Guide: `CAMERA_GUIDE.md`.

@@ -78,3 +78,19 @@ For an old short where the look should stay opt-in, call `lookPreset("off")`.
 - **Shadow-map depth materials don't include the outline ring**, so the outline casts no shadow.
 - **`face.ts` maps onto the existing toon.ts `FACE` table.** It adds no new brow/eye/mouth geometry.
 - **Card outlines under `toonify`:** card characters keep their own two-tone card shader; `toonify` is meant for GLB props and mesh characters.
+
+## Camera guard and shadow hygiene (2026-12-02)
+Full guide: `docs/CAMERA_GUIDE.md`.
+- **`camGuard(cam, { subjects, main, occluders })`** (`camguard.ts`).
+  - Call it LAST, after `world.update` and `cineDrift`. On by default.
+  - Keeps every head at 70 % of the frame height or less by pushing the camera back along its view ray (soft, capped).
+  - Culls a rig the lens sits inside, keeps the camera in front of walls (raycast), and softly keeps the main head in frame.
+  - Sets the near plane to 0.05–0.1 m.
+  - Opt out with `--props='{"camGuard":false}'` or per shot with `GUARD[id] = { enabled: false }` or `{ ecu: true }`.
+- **`withShadowFloor(mat)` / `setShadowFloor(fill, k)`** (`shadows.ts`).
+  - A tinted minimum light (albedo × floor) on toon/lit materials, so cast shadows never read pure black.
+  - On by default in `toonify()` and chars3d `toonMat`.
+- **`fitShadow(light, { center, radius, dir })`.** A texel-snapped ortho shadow box with bias/normalBias in texels.
+- **`ensureFill(hemi)`.** A minimum hemisphere fill.
+- Opt out of all three with `--props='{"shadowFix":false}'`.
+- **QA:** `node scripts/scene-qa.mjs --video=bear` (numeric), `--stills --comp=BearShort --frames=...` (near-black % + guard log).

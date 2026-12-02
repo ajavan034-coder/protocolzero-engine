@@ -3,6 +3,7 @@
 // roughness/metalness shine and env reflections (the "plastic" look). Worlds that already use a custom two-tone
 // shader (dragon/shade.ts twoTone) don't need this: they are matte and banded already.
 import * as THREE from "three";
+import { withShadowFloor } from "./shadows";
 
 const maps = new Map<number, THREE.DataTexture>();
 /** N-step gradient (e.g. 3 = shadow / mid / lit) with nearest filtering = hard cel bands */
@@ -34,7 +35,7 @@ export function toonify(root: THREE.Object3D, { steps = 3 }: { steps?: number } 
       vertexColors: s.vertexColors, transparent: s.transparent, opacity: s.opacity, alphaTest: s.alphaTest, side: s.side,
       emissive: s.emissive ? s.emissive.clone() : new THREE.Color(0), emissiveMap: s.emissiveMap ?? null, emissiveIntensity: s.emissiveIntensity ?? 1,
     });
-    t.name = m.name + "_toon";
+    t.name = m.name + "_toon"; withShadowFloor(t);
     cache.set(m, t);
     return t;
   };
