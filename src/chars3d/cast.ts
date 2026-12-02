@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { getInputProps } from "remotion";
 import type { BuildName, CharSpec, HairStyle } from "./types";
 import { Char3DRig } from "./rig";
+import { checkRigs } from "./qa";
 
 export type OutfitLike = {
   jacket?: string; pants?: string; boots?: string; hair?: string; hairStyle?: string; skin?: string; build?: string;
@@ -52,6 +53,13 @@ export class Char3DPool {
     this.used.add(key); r.group.visible = true;
     return r;
   }
-  end() { for (const [k, r] of this.rigs) if (!this.used.has(k)) r.group.visible = false; }
+  end() {
+    for (const [k, r] of this.rigs) if (!this.used.has(k)) r.group.visible = false;
+    if ((getInputProps() as { chars3dQA?: unknown }).chars3dQA) { try { for (const q of this.check()) console.warn(`[chars3dQA] ${q.key}: ${q.worst}`); } catch (e) { console.warn("[chars3dQA] check failed", e); } }
+  }
+  /** numeric QA of every rig used this frame (call after end()); see qa.ts */
+  check() { return checkRigs([...this.rigs].filter(([k]) => this.used.has(k))); }
+  /** rigs used this frame */
+  usedRigs() { return [...this.rigs].filter(([k]) => this.used.has(k)).map(([, r]) => r); }
   dispose() { for (const r of this.rigs.values()) r.dispose(); this.rigs.clear(); }
 }

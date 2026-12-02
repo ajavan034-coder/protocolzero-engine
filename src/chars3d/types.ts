@@ -70,6 +70,8 @@ export type CharSpec = {
     propHand?: "L" | "R";
   };
   outline?: { scale?: number; rim?: boolean };
+  /** rig guards (default on): joint limits and the self-collision guard (hands out of body / head / face) */
+  rig?: { limits?: boolean; collide?: boolean };
   /** cel bands (3 = shadow/mid/lit) */
   toonSteps?: number;
 };
@@ -98,10 +100,12 @@ export type Pose = {
   gaze?: [number, number];
   /** hair / skirt sway, -1..1 */
   sway?: number;
+  /** what the self-collision guard allows: face = hands on / in front of the face (cower, eating, shush), body = hands touching the torso */
+  contact?: { face?: boolean; body?: boolean };
 };
 
-export type PoseName = "stand" | "idle" | "walk" | "run" | "sit" | "lie" | "kneel" | "point" | "wave" | "hammer" | "crawl" | "cower" | "reach" | "creepWalk";
-export const POSES: PoseName[] = ["stand", "idle", "walk", "run", "sit", "lie", "kneel", "point", "wave", "hammer", "crawl", "cower", "reach", "creepWalk"];
+export type PoseName = "stand" | "idle" | "walk" | "run" | "sit" | "lie" | "kneel" | "point" | "wave" | "hammer" | "crawl" | "cower" | "reach" | "creepWalk" | "hug" | "carry";
+export const POSES: PoseName[] = ["stand", "idle", "walk", "run", "sit", "lie", "kneel", "point", "wave", "hammer", "crawl", "cower", "reach", "creepWalk", "hug", "carry"];
 
 /** resolved body dimensions (metres) */
 export type Dims = {

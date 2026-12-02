@@ -20,6 +20,7 @@ import { HeadphoneShort, HEADPHONE_FRAMES } from "./videos/headphone/Headphone";
 import { BlinkLong, BLINK_FRAMES } from "./videos/blink/Blink";
 import { BearShort, BEAR_FRAMES } from "./videos/bear/Bear";
 import { Chars3DSheet, CHARS3D_SHEET_FRAMES } from "./chars3d/Sheet";
+import { Chars3DQA, CHARS3D_QA_FRAMES } from "./chars3d/QASheet";
 const BoxTest: React.FC = () => (
   <div style={{ width: 1080, height: 1920, background: "#222" }}>
     <ThreeCanvas width={1080} height={1920} camera={{ position: [0, 0, 5], fov: 40 }}>
@@ -46,5 +47,6 @@ export const Root: React.FC = () => <>
   <Composition id="BlinkLong" component={BlinkLong} durationInFrames={BLINK_FRAMES} fps={30} width={1920} height={1080} />
   <Composition id="BearShort" component={BearShort} durationInFrames={BEAR_FRAMES} fps={30} width={1080} height={1920} />
   <Composition id="Chars3DSheet" component={Chars3DSheet} durationInFrames={CHARS3D_SHEET_FRAMES} fps={30} width={1080} height={1920} />
+  <Composition id="Chars3DQA" component={Chars3DQA} durationInFrames={CHARS3D_QA_FRAMES} fps={30} width={1080} height={1920} />
   <Composition id="BoxTest" component={BoxTest} durationInFrames={30} fps={30} width={1080} height={1920} />
 </>;
