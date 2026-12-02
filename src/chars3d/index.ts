@@ -10,3 +10,4 @@ export { EXPR, blinkAt, faceTexture } from "./face";
 export { C3U, setChars3DViewport, toonMat, hullMats } from "./mat";
 export { specFromOutfit, chars3dMode, Char3DPool, type OutfitLike } from "./cast";
 export * from "./presets";
+export { applyIdle, idleOffsets, idleGlobal, setIdleGlobal, IDLE, IDLE_POSE, type IdleIn } from "./idle";

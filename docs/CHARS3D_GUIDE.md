@@ -1,5 +1,7 @@
 # chars3d — true 3D chibi characters (shorts-studio, 2026-11-29)
 
+**2026-12-02 (later): an "alive idle" layer is on by default for every chars3d character (old shorts too): see "Alive idle (2026-12-02)" at the end.**
+
 **2026-12-02: arm IK, hand sockets / holding, joint limits, self-collision guard, eased pose tracks, foot-locked gait and a QA tool were added: see "Hands, holding, limits, motion (2026-12-02)" below.**
 
 **Status: type-checks, bundles, and was used for real in the PARASITE short (2026-11-29): looked at on 3 rounds of 0.33-scale stills of 30 scenes; two outline bugs fixed (see the last section). Not yet seen as a full-res moving render (the user renders on Windows).**
@@ -29,6 +31,7 @@ Module: `src/chars3d/` (import from `../../chars3d`). Procedural three.js only: 
 | `outfit.ts` | torso/skirt textures, patterns, sleeve/pants/sock/cast bands |
 | `hair.ts` | hair styles, hats, glasses, backpack/scarf/hood, hand props |
 | `poses.ts` | `poseAt`, `walkPath`, `strideOf`, `legReach`, `mixPoseNumbers`, `STANCE` (foot-locked gait) |
+| `idle.ts` | alive-idle layer: `applyIdle`, `idleOffsets`, `IDLE` amplitudes, `IDLE_POSE` per-pose table, `idleGlobal`/`setIdleGlobal` |
 | `solve.ts` | skeleton solver: `solvePose`, `ik2` (two-bone IK), `applyLimits` + `LIM` table, `collide` (self-collision), `measure` (QA) |
 | `rig.ts` | `Char3DRig` (build + `apply(state)`), `handSocket`, `handWorld`, `placeHeld`, `check`; `trackAt`, `ease` |
 | `qa.ts` | `checkRig`, `checkRigs`: numeric QA of posed rigs |
@@ -302,3 +305,57 @@ Run after every pose, blend and IK (`solve.ts`; numbers in `LIM`):
   - Shadowed faces now get at least albedo × `SHADOW_FLOOR` (set each frame with `setShadowFloor(key.fill, 0.28)`).
   - Opt out with `--props='{"shadowFix":false}'`.
 - Guide: `CAMERA_GUIDE.md`.
+
+## Alive idle (2026-12-02)
+On by default for every chars3d rig, so a character is never completely frozen (the user: "in some places characters are completely
+still"). File `idle.ts`; called from `Char3DRig.solveAt`, i.e. on the SOLVED body after pose + lookAt + blend and BEFORE
+secondary motion, hand targets, holds and the guards. Pure in (t, rig seed): deterministic, Remotion-safe; a frozen `t` freezes it too.
+
+What moves (amplitudes in `IDLE`, per pose in `IDLE_POSE`):
+- Breathing: chest / shoulders rise, torso scale (adds to the pose's own `breathe()`; `stand` had none, it now breathes).
+- Weight shift (standing poses only): a soft square wave, period ~8-10 s. The root shifts ~1.1 % of the height sideways, hips roll ~1.7 deg
+  and dip a few mm, the spine counter-rolls; PLANTED FEET are re-solved onto the same world point (knees compensate; 0.000 mm slip
+  measured). A foot in the air just follows the hips.
+- Head: slow sway + look-around saccades (a held offset every ~2.2-3.2 s, turned over 0.45 s). Capped at ~5 deg yaw/pitch, ~3 deg roll.
+  Under `lookAt` the sway / saccades drop to 30 % (they never fight it). With no `lookAt` / `gaze` the eyes dart 0.5 step with a
+  big saccade and come back before the next one.
+- Micro-gestures (one per ~5.5 s slot, not every slot): a shoulder shrug, a small elbow-bend fidget of one free arm, a small nod.
+- `talk: 0..1` (new CharState field): speech-rhythm nods (~2 Hz, phrase envelope). Nothing sets it automatically: pass it where a
+  character speaks (e.g. `talk: speaking(t) ? 1 : 0`, eased).
+- Free (FK) arms: a gentle pendulum sway about the shoulder.
+- Torso total ~1-2 deg. The face shell / texture is untouched (no blur); blink is still the automatic `blinkAt` (default `"auto"`).
+
+What stays exact:
+- Pose IK arms (`Limb.target`, e.g. bear's crossed arms / holdPose): the hand ball is re-solved onto the same world point (0.06 mm).
+- `handTargets`, `hold` (one / two hands), `placeHeld`: applied after the idle, so they are as exact as before.
+- Joint limits + self-collision run after it (numeric QA: 5130 rig-frames, 0 flagged). Neck limits clamp the head.
+
+Amplitude: `IDLE_POSE[pose].amp` x `spec.rig.idle` x `state.idle` x global x static boost.
+- Named poses: full on stand / idle / sit, 0.85 kneel / point / hug, 0.55 lie / wave, 0.4 hammer / cower, 0.35 walk / creepWalk,
+  0.2 crawl, 0.15 run. Weight shift only on standing ones. In a blend / track the settings cross-fade with the blend weight (no pop).
+- Custom `Pose` objects: `Pose.idle` (default 1; 0 = a deliberate freeze). Legs given as IK targets = locomotion (0.4, no weight
+  shift); weight shift fades in with hips height (>= ~0.9 x standing) and an upright root.
+- Static boost (named poses / tracks only): the pose is solved at t +- 0.5 s; if it barely moves, the idle rises up to 1.3x.
+  Custom pose objects get no boost (the caller's own t-dependence cannot be sampled).
+- Per-character variation: phases and rates come from the rig seed (name hash), so two characters never move in sync.
+- Asleep (`blink: 1` or expr `sleeping`): breathing only, head x0.35, no saccades / gestures.
+
+Opt-out:
+- Per frame `state.idle = 0..1` (or `false`); per character `spec.rig = { idle: false }` (or a number to scale);
+  whole render `--props='{"idle":false}'` (or `{"idle":0.5}` to scale).
+- `blink: 0` (eyes forced open) with no `state.idle` = a held / frozen moment: idle 0. This keeps the deliberate freezes in
+  parasite (girl3 lock) and headphone (FREEZE9) frozen. Pass `idle: 1` to override.
+
+Camera: `cineDrift` already keeps every shot moving (eased push + sway that never stops), so no camera layer was added by default.
+Opt-in `cineDrift(cam, focus, u, { ...L.camera, handheld: 0.004, t })` adds a slow handheld "breathing" in time (fraction of the
+camera-to-focus distance); camGuard still runs after it.
+
+Measured (`[not in repo: chars3d/idle]/idle-test.ts`, kid build, 10 s at 30 fps, vs the same state with `idle: 0`):
+stand head max 2.15 cm / 4.5 deg (x1.6 scale: 3.4 cm), spine 1.2 deg, per-frame head step <= 0.82 mm / 0.65 deg; idle 4.3 deg;
+idle + lookAt 2.4 deg; sit 5.2 deg; walk 1.5 deg; run 0.6 deg; planted-foot slip 0.000 mm everywhere; blink:0 -> 0.
+
+Limits:
+- Explicit `handTargets` were already ~3 mm off their target before the idle (reachArm's two-pass approximation); the idle adds ~0.5 mm.
+- Weight shift moves the root: a body-space `handTargets` (`space: "body"`) moves with the body by design; use world space to pin it.
+- No automatic talking detection (there is no speech state in chars3d); shorts must pass `talk`.
+- Fidget is an elbow-bend pulse (mitten hands have no fingers).

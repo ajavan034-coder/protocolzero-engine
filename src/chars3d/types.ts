@@ -71,7 +71,7 @@ export type CharSpec = {
   };
   outline?: { scale?: number; rim?: boolean };
   /** rig guards (default on): joint limits and the self-collision guard (hands out of body / head / face) */
-  rig?: { limits?: boolean; collide?: boolean };
+  rig?: { limits?: boolean; collide?: boolean; /** alive-idle layer (default on): false = off, a number scales it */ idle?: boolean | number };
   /** cel bands (3 = shadow/mid/lit) */
   toonSteps?: number;
 };
@@ -102,6 +102,8 @@ export type Pose = {
   sway?: number;
   /** what the self-collision guard allows: face = hands on / in front of the face (cower, eating, shush), body = hands touching the torso */
   contact?: { face?: boolean; body?: boolean };
+  /** alive-idle amplitude for this (custom) pose: 0 = a deliberate freeze, 1 = default (see idle.ts) */
+  idle?: number;
 };
 
 export type PoseName = "stand" | "idle" | "walk" | "run" | "sit" | "lie" | "kneel" | "point" | "wave" | "hammer" | "crawl" | "cower" | "reach" | "creepWalk" | "hug" | "carry";

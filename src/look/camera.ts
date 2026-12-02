@@ -4,7 +4,13 @@
 //  corridor(opts, u)               - one-point-perspective dolly down a corridor / alley / street toward a bright end.
 import * as THREE from "three";
 
-export type DriftOpts = { push?: number; sway?: number; bob?: number; roll?: number; seed?: number; enabled?: boolean };
+export type DriftOpts = {
+  push?: number; sway?: number; bob?: number; roll?: number; seed?: number; enabled?: boolean;
+  /** opt-in handheld "breathing" (2026-12-02): a slow multi-sine drift of the lens in TIME (needs `t`, seconds), as a
+   *  fraction of the camera-to-focus distance (0.004 = subtle). Default 0: cineDrift already keeps every shot moving.
+   *  Apply camGuard after it, as always. */
+  handheld?: number; t?: number;
+};
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const f = new THREE.Vector3(), r = new THREE.Vector3(), up = new THREE.Vector3();
 
@@ -21,6 +27,11 @@ export function cineDrift(cam: THREE.PerspectiveCamera, focus: THREE.Vector3, u:
   const k = smooth(u) * 0.6 + u * 0.4;                                    // eased but never stopped
   const sx = Math.sin(u * Math.PI * 0.9 + sd) - Math.sin(sd), sy = Math.sin(u * Math.PI * 1.3 + sd * 1.7) - Math.sin(sd * 1.7);
   cam.position.addScaledVector(f, push * dist * k).addScaledVector(r, sway * dist * sx).addScaledVector(up, bob * dist * sy);
+  const hh = o.handheld ?? 0;
+  if (hh > 0 && o.t !== undefined) {
+    const t = o.t, hx = 0.6 * Math.sin(t * 1.43 + sd * 3.1) + 0.4 * Math.sin(t * 2.31 + sd * 1.3), hy = 0.6 * Math.sin(t * 1.61 + sd * 2.2) + 0.4 * Math.sin(t * 0.97 + sd * 0.7);
+    cam.position.addScaledVector(r, hh * dist * hx).addScaledVector(up, hh * dist * hy);
+  }
   cam.lookAt(focus);
   cam.rotateZ(baseRoll + roll * Math.sin(u * Math.PI + sd));   // keep the shot's own roll
   cam.updateMatrixWorld();

@@ -12,6 +12,7 @@ import { buildHair, buildHat, buildGlasses, buildTorsoAcc, buildProp } from "./h
 import { poseAt, type PoseOpts } from "./poses";
 import { solvePose, mixSolved, applyLimits, collide, measure, ik2, limbQ, frames, volumes, armPole, LIMBS, boneLen, LIM, v3, eul, type Solved, type GuardHit, type LimbKey } from "./solve";
 import { STK } from "../look/outline";
+import { applyIdle, idleGlobal, IDLE_POSE, motionOf, staticBoost } from "./idle";
 
 export type CharState = {
   /** seconds (frame / fps). Drives procedural motion + auto blink. */
@@ -45,6 +46,11 @@ export type CharState = {
   secondary?: number;
   /** guards (default on, see CharSpec.rig): joint limits + self-collision. false = the raw pose */
   limits?: boolean; collide?: boolean;
+  /** alive-idle layer (default on, see idle.ts): 0..1+ amplitude per frame (0 = deliberate freeze), false = off.
+   *  Default 1, except 0 when `blink` is forced to 0 (eyes held open = a held / frozen moment) */
+  idle?: number | boolean;
+  /** 0..1 the character is talking: small speech-rhythm nods (idle layer) */
+  talk?: number;
 };
 
 export type Ease = "linear" | "in" | "out" | "inOut" | "settle";
@@ -269,13 +275,45 @@ export class Char3DRig {
       }
       if (st.headTurn) { pose.head[0] += st.headTurn[0]; pose.head[1] += st.headTurn[1]; pose.head[2] += st.headTurn[2]; }
     }
-    let S = solvePose(pose, d, limits);
+    const SA = solvePose(pose, d, limits);
+    let S = SA, B: Solved | null = null;
     if (blend && bw > 0) {
-      const B = solvePose(this.resolve(blend.pose, t, blend.opts), d, limits), w = Math.min(1.1, bw);
+      B = solvePose(this.resolve(blend.pose, t, blend.opts), d, limits); const w = Math.min(1.1, bw);
       // the old rig lerped joints without re-seating them; keep that exact path when the guards are off
       S = limits ? mixSolved(S, B, w, d) : mixRaw(S, B, Math.min(1, w));
     }
+    // alive idle (breathing, weight shift, head sway / saccades, micro-gestures): on the solved body, before hand targets / guards
+    const k = this.idleK(st);
+    if (k > 0) {
+      const a = this.idleOf(poseName, SA), b = blend && B ? this.idleOf(blend.pose, B) : a, w = Math.min(1, Math.max(0, bw));
+      const mix = (x: number, y: number) => x + (y - x) * w;
+      const amp = mix(a.amp, b.amp) * k * this.staticK(st, t, poseName, opts);
+      const asleep = st.blink === 1 || st.expr === "sleeping";
+      const g = applyIdle(S, d, { t, seed: this.seed, amp, stand: mix(a.stand, b.stand), breath: mix(a.breath, b.breath), look: !!st.lookAt, talk: st.talk ?? 0, asleep, eyes: !st.lookAt && !st.gaze });
+      if (g[0] || g[1]) gaze = [THREE.MathUtils.clamp(gaze[0] + g[0], -1, 1), THREE.MathUtils.clamp(gaze[1] + g[1], -1, 1)];
+    }
     return { S, gaze, poseName };
+  }
+
+  /** idle multiplier from the state, the spec and the input props (0 = off) */
+  private idleK(st: CharState) {
+    const sv = this.spec.rig?.idle, k0 = sv === false ? 0 : typeof sv === "number" ? sv : 1;
+    const s = st.idle === undefined ? (st.blink === 0 ? 0 : 1) : st.idle === false ? 0 : st.idle === true ? 1 : st.idle;
+    return Math.max(0, k0 * s * idleGlobal());
+  }
+  /** idle settings of a pose (named: IDLE_POSE table; custom: Pose.idle, locomotion / standing read from the solved body) */
+  private idleOf(p: PoseName | Pose, S: Solved) {
+    if (typeof p === "string") return IDLE_POSE[p] ?? { amp: 1, stand: 0, breath: 0.5 };
+    const d = this.dims, loco = !!(S.limbs.legL.ik || S.limbs.legR.ik);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(S.rootQ).y, sst = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+    const standing = sst(0.8, 0.93, S.hipsY / d.standHips) * sst(0.9, 0.98, up);
+    return { amp: (p.idle ?? 1) * (loco ? 0.4 : 1), stand: loco ? 0 : standing, breath: 0.5 };
+  }
+  /** static segments (named poses / tracks only): the pose barely moves over t +- 0.5 s -> the idle rises up to 1.3x */
+  private staticK(st: CharState, t: number, p: PoseName | Pose, o?: PoseOpts) {
+    if (typeof p !== "string" && !(st.track && st.track.length)) return 1;
+    const at = (tt: number) => { if (st.track && st.track.length) { const tr = trackAt(st.track, tt); return solvePose(this.resolve(tr.pose, tt, tr.opts), this.dims, false); } return solvePose(this.resolve(p, tt, o), this.dims, false); };
+    return staticBoost(motionOf(at(t - 0.5), at(t + 0.5), this.dims));
   }
 
   /** placement-space point -> body space of a solved body */

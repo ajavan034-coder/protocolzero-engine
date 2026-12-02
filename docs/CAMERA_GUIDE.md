@@ -96,3 +96,8 @@ node scripts/scene-qa.mjs --stills --comp=BearShort --frames=1154,1291 --scale=0
 - **Culling is all-or-nothing.** It hides the whole rig for the frame, so a body part that was in frame disappears with it.
 - **Dark albedo stays dark.** The floor multiplies albedo, so black hair or a navy iron post in backlight stays near-black. That is intended.
 - **Billboards (particles, glows) face the camera before the guard.** The offsets are small.
+
+## Handheld camera breathing (opt-in, 2026-12-02)
+`cineDrift` already keeps every shot moving, so the chars3d "alive idle" work added no default camera motion. For a static shot that
+should feel handheld: `cineDrift(cam, target, u, { ...L.camera, seed, handheld: 0.004, t })` (t = seconds; amplitude = fraction of
+the camera-to-focus distance). Pure in t; call camGuard after it as usual.
