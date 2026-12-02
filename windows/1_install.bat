@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+if exist ".node\node.exe" set "PATH=%~dp0.node;%PATH%"
 echo Installing packages (one time, a few minutes)...
 call npm install
 if errorlevel 1 (echo NPM INSTALL FAILED & pause & exit /b 1)

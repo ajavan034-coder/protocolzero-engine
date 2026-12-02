@@ -6,3 +6,6 @@ out/
 remotion-tmp/
 .env
 __pycache__/
+.node/
+.node_tmp/
+node22.zip

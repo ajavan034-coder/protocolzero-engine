@@ -28,6 +28,7 @@ Engine: three.js inside Remotion. Read `docs/` once: `CHARS3D_GUIDE.md`, `LOOK_G
 - Motion blur OFF by default (`MOTION_BLUR_DEFAULT = false`).
 - Faces always sharp: lens-blur focus tracks the main character's head, wide in-focus band (`fx.lens.band = 0.3`). Key light from the front (az 120-160).
 - Versions pinned: Remotion 4.0.547 (all @remotion/*), three 0.176.0. Do not upgrade. Install with `npm ci`.
+- **Windows: run `setup.bat` first** (downloads portable Node 22 into `.node/`, no admin, then `npm ci` + browser). Then run EVERY node/npm/npx command as `run.bat <command>` so it uses Node 22, never the system Node.
 - Node 22 LTS only. NOT Node 24/26 (`winget install OpenJS.NodeJS.LTS`, or nvm `22`).
 - If a step fails twice: stop, show the user the exact error, wait.
 

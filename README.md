@@ -1,5 +1,7 @@
 # ProtocolZero Engine
 
+**Windows quick start:** double-click `setup.bat` (installs portable Node 22 automatically, no admin). Then use `run.bat <command>`.
+
 Cartoon 3D story shorts rendered with three.js inside Remotion: true 3D chibi characters, a cinematic look, Persian subtitles, Windows GPU render scripts. Example videos live in `src/videos/`.
 
 ## Install (Windows, Node 22 LTS + ffmpeg)
