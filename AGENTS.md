@@ -16,6 +16,7 @@ Engine: three.js inside Remotion. Read `docs/` once: `CHARS3D_GUIDE.md`, `LOOK_G
 
 ## Defaults
 - True 3D characters (`src/chars3d`) by default; cards only if asked.
+- World collision ON by default (`src/chars3d/colliders.ts`): call `this.chars.collideWith(this.root)` at the end of the world's constructor, mark moving/breakable things `userData.noCollide`, pass `path: wk.path` for walkers, check with `node scripts/collide-qa.mjs --video=<name>` (see `docs/CHARS3D_GUIDE.md`, World collision).
 - NEW shorts: CLEAN look (`src/look`: `lookMode("clean")` + `cleanPreset()` + `CleanFX`, one palette per scene, `frameSubject` hero framing, cut every 2-5 s word-locked) ON by default; see `docs/CLEAN_LOOK_GUIDE.md` and `src/videos/cleanlook/CleanLookTest.tsx`. Never change chars3d characters or subtitles for it. Older shorts keep the cinematic look (`lookPreset()`).
 - Original, family-safe characters only. Franchise retellings: never the franchise's designs.
 - No music unless the user asks. Voice + optional SFX only.

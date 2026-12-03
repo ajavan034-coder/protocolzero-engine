@@ -103,7 +103,9 @@ const custom = (spec: CharSpec, base: "idle" | "stand" | "sit" | "walk" | "run",
 const walker = (spec: CharSpec, from: V3, to: V3, speed: number, t: number, t0: number, gait: "walk" | "run" = "walk") => {
   const d = resolveDims(spec), S = scaleOf(spec), L = Math.hypot(to[0] - from[0], to[2] - from[2]);
   const dist = Math.min(L, Math.max(0, (t - t0) * speed)), u = L > 0 ? dist / L : 0;
-  return { pos: lerp3(from, to, u), yaw: yawTo(from, to), phase: dist / (strideOf(d, gait) * S), done: dist >= L };
+  // path: the same walk sampled in t, so chars3d marches it and slides it along walls (pure in t)
+  const path = { t0, at: (tt: number) => { const dd = Math.min(L, Math.max(0, (tt - t0) * speed)); return lerp3(from, to, L > 0 ? dd / L : 0); } };
+  return { pos: lerp3(from, to, u), yaw: yawTo(from, to), phase: dist / (strideOf(d, gait) * S), done: dist >= L, path };
 };
 const C = (api: Api, key: string, spec: CharSpec, s: CharState) => api.char(key, spec, { scale: scaleOf(spec), ...s });
 const headOf = (r: Char3DRig) => r.headWorld();
@@ -162,7 +164,7 @@ const walkers = (api: Api, key: string, t: number, x: number, z0: number, z1: nu
     const sp = EX[(i * 3 + seed) % EX.length], dir = (i + seed) % 2 ? 1 : -1, xx = x + (hh(i, seed) - 0.5) * 0.8;
     const a: V3 = [xx, SW, dir > 0 ? z0 : z1], b: V3 = [xx, SW, dir > 0 ? z1 : z0];
     const wk = walker(sp, a, b, 1.0 + 0.3 * hh(i, seed + 1), t, -3 - i * (z1 - z0) / (n * 1.1));
-    C(api, `${key}${i}`, sp, { t, pose: "walk", poseOpts: { phase: wk.phase }, position: wk.pos, yaw: wk.yaw, expr: "neutral" });
+    C(api, `${key}${i}`, sp, { t, pose: "walk", poseOpts: { phase: wk.phase }, position: wk.pos, path: wk.path, yaw: wk.yaw, expr: "neutral" });
   }
 };
 const bearProp = (api: Api, pos: V3, rot: V3 = [0, 0, 0], s = 0.34) => api.prop({ kind: "bear", pos, rot, scale: [s, s, s] });
@@ -228,7 +230,7 @@ export function stage(id: number, t: number, api: Api, camPos: THREE.Vector3) {
       C(api, "ethan", ETHAN, { t, pose: "idle", position: P.ethan5, yaw: y5 });
       const r = C(api, "ethan", ETHAN, { t, pose: crossed(ETHAN, t, r0, y5, (p) => { p.head[2] += 0.06; }), position: P.ethan5, yaw: y5, expr: "grin", lookAt: cam });
       api.focus(headOf(r));
-      for (let i = 0; i < 3; i++) { const sp = EX[(i * 4 + 1) % EX.length], wk = walker(sp, [-397.5 - i * 0.6, 0, -18 + i * 3], [-397.5 - i * 0.6, 0, 30], 1.0, t, s0 - 4 - i * 3); C(api, "sea" + i, sp, { t, pose: "walk", poseOpts: { phase: wk.phase }, position: wk.pos, yaw: wk.yaw, expr: "happy" }); }
+      for (let i = 0; i < 3; i++) { const sp = EX[(i * 4 + 1) % EX.length], wk = walker(sp, [-397.5 - i * 0.6, 0, -18 + i * 3], [-397.5 - i * 0.6, 0, 30], 1.0, t, s0 - 4 - i * 3); C(api, "sea" + i, sp, { t, pose: "walk", poseOpts: { phase: wk.phase }, position: wk.pos, path: wk.path, yaw: wk.yaw, expr: "happy" }); }
       break;
     }
     case 6: { // the crowded market: Ethan drops a burger, it flies through the crowd to the hungry boy
@@ -244,7 +246,7 @@ export function stage(id: number, t: number, api: Api, camPos: THREE.Vector3) {
       const spots: V3[] = [[799.2, 0, 2.4], [801.4, 0, 1.0], [798.4, 0, -1.6], [800.6, 0, -3.2], [802.3, 0, 3.6], [797.6, 0, 4.8], [801.8, 0, -9.5], [798.8, 0, -8.0], [797.4, 0, -12], [802.6, 0, -14]];
       spots.forEach((p, i) => {
         const sp = EX[(i * 7 + 3) % EX.length], walking = i % 3 === 0;
-        if (walking) { const wk = walker(sp, addV(p, [0, 0, -2]), addV(p, [0, 0, 6]), 0.9, t, s0 - 1); C(api, "mk" + i, sp, { t, pose: "walk", poseOpts: { phase: wk.phase }, position: wk.pos, yaw: wk.yaw, expr: "neutral" }); }
+        if (walking) { const wk = walker(sp, addV(p, [0, 0, -2]), addV(p, [0, 0, 6]), 0.9, t, s0 - 1); C(api, "mk" + i, sp, { t, pose: "walk", poseOpts: { phase: wk.phase }, position: wk.pos, path: wk.path, yaw: wk.yaw, expr: "neutral" }); }
         else C(api, "mk" + i, sp, { t: t + i, pose: "idle", position: p, yaw: p[0] > 800 ? Math.PI / 2 + 0.3 * (hh(i, 3) - 0.5) : -Math.PI / 2 + 0.3 * (hh(i, 4) - 0.5), expr: u > 0.3 && u < 0.9 ? "surprised" : "neutral", lookAt: u > 0.2 && u < 0.95 ? b : null });
       });
       break;
@@ -391,12 +393,12 @@ export function stage(id: number, t: number, api: Api, camPos: THREE.Vector3) {
       // they follow it to the doorway (walk in from the hallway, then stand still and look)
       const we = walker(ETHAN, [1601.2, 9, -10.9], [1601.2, 9, -11.95], 0.95, t, s0 + 0.3);
       const r0 = api.rig("ethan", ETHAN); dressEthan(r0);
-      C(api, "ethan", ETHAN, { t, pose: we.done ? "idle" : "walk", poseOpts: we.done ? undefined : { phase: we.phase }, position: we.pos, yaw: Math.PI, expr: "sad", lookAt: [PILLOW[0], PILLOW[1] + 0.2, PILLOW[2]] });
+      C(api, "ethan", ETHAN, { t, pose: we.done ? "idle" : "walk", poseOpts: we.done ? undefined : { phase: we.phase }, position: we.pos, path: we.path, yaw: Math.PI, expr: "sad", lookAt: [PILLOW[0], PILLOW[1] + 0.2, PILLOW[2]] });
       const ww = walker(WOMAN_T, [1601.72, 9, -10.55], [1601.72, 9, -11.7], 0.95, t, s0 + 0.55);
       const rw0 = api.rig("womanT", WOMAN_T); dressWoman(rw0);
       const hand = smooth((t - (s0 + 1.9)) / 0.6); // her hand to her chest
       C(api, "womanT", WOMAN_T, { t, pose: ww.done ? custom(WOMAN_T, "idle", t, (p) => { p.armL = fk(0.5 + 0.8 * hand, 0.25, 1.1 + 0.9 * hand, 0, "open"); }) : "walk",
-        poseOpts: ww.done ? undefined : { phase: ww.phase }, position: ww.pos, yaw: Math.PI, expr: "sad", lookAt: [PILLOW[0], PILLOW[1] + 0.2, PILLOW[2]] });
+        poseOpts: ww.done ? undefined : { phase: ww.phase }, position: ww.pos, path: ww.path, yaw: Math.PI, expr: "sad", lookAt: [PILLOW[0], PILLOW[1] + 0.2, PILLOW[2]] });
       api.focus(V(b.pos[0], b.pos[1] + 0.2, b.pos[2]));
       void LAND20;
       break;

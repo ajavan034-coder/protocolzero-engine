@@ -2,6 +2,7 @@
 // (chains, rails), and the town on both banks: gabled houses with painted facades, church, mill + chimneys, quay,
 // hills and CC0 Kenney props (trees, lanterns, stalls, hedges).
 import * as THREE from "three";
+import { fitPiece, type ColliderPiece } from "../../chars3d/colliders";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { D0 } from "./story";
 import { brick, rng, ctex, rep, facadeHD, roofHD, stoneHD } from "./paint";
@@ -87,12 +88,20 @@ export const boxGeo = (min: THREE.Vector3, max: THREE.Vector3, tile = 0, bottom 
 /** collects pieces by material and merges them into one static mesh per material */
 export class Batch {
   private g = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  /** chars3d world collision: one box per added piece (geometry space + the matrix it was added with), per material */
+  private pieces = new Map<THREE.Material, ColliderPiece[]>();
+  /** collider tag for the next pieces (null = derive from size), or false = the next pieces never collide */
+  tag: string | false | null = null;
   add(geo: THREE.BufferGeometry, mat: THREE.Material, m?: THREE.Matrix4) {
     const src = geo.index ? geo.toNonIndexed() : geo;
     const x = new THREE.BufferGeometry();
     x.setAttribute("position", f32(src.attributes.position));
     if (src.attributes.normal) x.setAttribute("normal", f32(src.attributes.normal)); else x.computeVertexNormals();
     x.setAttribute("uv", src.attributes.uv ? f32(src.attributes.uv) : new THREE.Float32BufferAttribute(new Float32Array(src.attributes.position.count * 2), 2));
+    if (this.tag !== false) {
+      const pc: ColliderPiece = { ...fitPiece(x.attributes.position), m: m ? m.toArray() : null, tag: this.tag ?? undefined };
+      const pl = this.pieces.get(mat); if (pl) pl.push(pc); else this.pieces.set(mat, [pc]);
+    }
     if (m) x.applyMatrix4(m);
     const l = this.g.get(mat);
     if (l) l.push(x); else this.g.set(mat, [x]);
@@ -109,9 +118,10 @@ export class Batch {
     for (const [mat, list] of this.g) {
       const mesh = new THREE.Mesh(mergeGeometries(list, false), mat);
       mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+      const pc = this.pieces.get(mat); mesh.userData.colliderPieces = pc ?? [];
       parent.add(mesh);
     }
-    this.g.clear();
+    this.g.clear(); this.pieces.clear();
   }
 }
 
@@ -327,8 +337,13 @@ const vegRad = (k: VegKind, h: number) => (k === "hedge" ? 1.7 : k === "bush" ? 
 const addVeg = (b: Batch, k: VegKind, x: number, y: number, z: number, h: number, seed: number, q = 0) => {
   const r = rng(Math.abs(Math.floor(seed)) % 200000 + 7), U = (a: number, c: number) => a + (c - a) * r();
   const leaf = leafMat(k === "cone" ? 4 : k === "hedge" ? 1 : Math.floor(r() * 4)), lobe = lobeGeo(q), yaw = r() * 6.28;
-  const put = (px: number, py: number, pz: number, rad: number, sy = 0.9) =>
+  // chars3d world collision: tree canopies are soft ("foliage": heads / hands brush through leaves), trunks and bushes are solid
+  const soft = k === "round" || k === "fat" || k === "tall" || k === "cone", tag0 = b.tag;
+  const put = (px: number, py: number, pz: number, rad: number, sy = 0.9) => {
+    if (soft && tag0 !== false) b.tag = "foliage";
     b.add(lobe, leaf, new THREE.Matrix4().compose(V(x + px, y + py, z + pz), yawQ(r() * 6.28), V(rad, rad * sy, rad)));
+    b.tag = tag0;
+  };
   const trunk = (th: number, tr: number) =>
     b.add(trunkGeo(), barkMat(), new THREE.Matrix4().compose(V(x, y - 0.15, z), yawQ(yaw), V(tr, th + 0.15, tr)));
   const ring = (n: number, dist: number, r0: number, r1: number, cy: number, dy: number) => {

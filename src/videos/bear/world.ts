@@ -272,7 +272,9 @@ export class World {
       b.add(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2).translate(X, 0, 0), M.grassP);
       b.add(new THREE.PlaneGeometry(4, 140).rotateX(-Math.PI / 2).translate(X, 0.02, 20), M.path);
       for (let z = -30; z < 90; z += 7) { prop(b, {} as Kit, "tree_oak", X - 7 - 3 * hh2(z), 0, z, 5 + 2 * hh2(z + 1), z); prop(b, {} as Kit, "tree_oak", X + 7.5 + 3 * hh2(z + 5), 0, z + 3, 5 + 2 * hh2(z + 2), z + 9); }
-      for (let z = -20; z < 90; z += 11) { prop(b, {} as Kit, "plant_bushLarge", X - 3.4, 0, z + 4, 1.1, z); prop(b, {} as Kit, "plant_bushLarge", X + 3.6, 0, z + 9, 1.0, z + 1); }
+      // (chars3d collision fix) east bushes never grow through the east benches (z 0, 38, 56): moved 1.5 m clear along the path
+      const clearB = (z: number) => { for (const bz of [0, 38, 56]) if (Math.abs(z - bz) < 1.4) return bz + (z >= bz ? 1.5 : -1.5); return z; };
+      for (let z = -20; z < 90; z += 11) { prop(b, {} as Kit, "plant_bushLarge", X - 3.4, 0, z + 4, 1.1, z); prop(b, {} as Kit, "plant_bushLarge", X + 3.6, 0, clearB(z + 9), 1.0, z + 1); }
       for (let z = -24; z < 90; z += 14) lampPost(b, X + 2.6, z + 5, 3.8);
       const [bx, , bz] = BENCH; bench(b, bx, bz, -Math.PI / 2);
       for (const z of [-12, 28, 46, 64]) bench(b, X - 3.0, z, Math.PI / 2);
@@ -383,10 +385,12 @@ export class World {
       const N = 15, run = 4.8 / N, rise = 3 / N;
       for (let k = 0; k < 3; k++) {
         const x0 = k % 2 ? X + 1.5 : X, x1 = k % 2 ? X + 2.9 : X + 1.3, y0 = k * 3;
+        b.tag = "stairs"; // chars3d: steps below the hips are terrain for a climber
         for (let i = 0; i < N; i++) {
           const za = k % 2 ? -4.8 + i * run : -i * run, zb = k % 2 ? za + run : za - run;
           b.add(boxGeo(V(x0, y0 + i * rise, Math.min(za, zb)), V(x1, y0 + (i + 1) * rise, Math.max(za, zb))), M.conc);
         }
+        b.tag = null;
         // the underside: a sloped slab
         const zt = k % 2 ? 0 : -4.8, zbm = k % 2 ? -4.8 : 0;
         b.add(quad(V(x1, y0 - 0.25, zbm), V(x0, y0 - 0.25, zbm), V(x0, y0 + 3 - 0.25, zt), V(x1, y0 + 3 - 0.25, zt)), M.concD);
@@ -444,6 +448,10 @@ export class World {
       this.buildKidRoom(T, hy, hz0);
     }
     this.root.add(this.chars.root);
+    // chars3d world collision (default ON): static colliders from the built places, once, here (deterministic).
+    // The stairwell door leaf swings (scene flags) and the rain is instanced: they opt out.
+    for (const o of [this.doorLeaf, this.rain, this.sky]) o.userData.noCollide = true;
+    this.chars.collideWith(this.root);
   }
 
   /** the little girl's bedroom behind the hallway's end wall: pink walls, small bed with a pink blanket (empty), toys, a moon night light */

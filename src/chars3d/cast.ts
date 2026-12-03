@@ -10,6 +10,7 @@ import type { BuildName, CharSpec, HairStyle } from "./types";
 import { Char3DRig } from "./rig";
 import { checkRigs } from "./qa";
 import { rigSubjects } from "../look/camguard";
+import { WorldColliders, type FromObjectOpts } from "./colliders";
 
 export type OutfitLike = {
   jacket?: string; pants?: string; boots?: string; hair?: string; hairStyle?: string; skin?: string; build?: string;
@@ -45,12 +46,34 @@ export class Char3DPool {
   private rigs = new Map<string, Char3DRig>();
   private used = new Set<string>();
   readonly root = new THREE.Group();
+  /** world colliders every rig of this pool collides with (colliders.ts). null until collideWith() or the lazy default */
+  colliders: WorldColliders | null = null;
+  private autoTried = false;
   constructor(parent?: THREE.Object3D, private layer?: number) { if (parent) parent.add(this.root); this.root.name = "chars3d"; }
-  begin() { this.used.clear(); }
+  /** build the world colliders from `world` (call ONCE at the end of the world's constructor, so the result never
+   *  depends on which frame renders first). Loose meshes are included; opt a subtree out with userData.noCollide.
+   *  Without this call the pool builds a default on first use from Batch pieces + meshes with userData.collide only. */
+  collideWith(world: THREE.Object3D, o: FromObjectOpts = {}) {
+    const W = this.colliders ?? new WorldColliders();
+    W.fromObject(world, { ...o, exclude: [this.root, ...(o.exclude ?? [])] });
+    this.colliders = W; this.autoTried = true;
+    for (const r of this.rigs.values()) r.world = W;
+    return W;
+  }
+  /** no world collision for this pool */
+  noCollide() { this.colliders = null; this.autoTried = true; for (const r of this.rigs.values()) r.world = null; }
+  private autoColliders() {
+    if (this.autoTried) return; this.autoTried = true;
+    let top: THREE.Object3D = this.root; while (top.parent) top = top.parent;
+    if (top === this.root) return;
+    const W = new WorldColliders(); W.fromObject(top, { loose: false, exclude: [this.root] });
+    if (W.size) { this.colliders = W; for (const r of this.rigs.values()) r.world = W; }
+  }
+  begin() { this.used.clear(); this.autoColliders(); this.colliders?.beginFrame(); }
   /** the rig for `key` (built once from `spec`); call rig.apply(...) right after */
   get(key: string, spec: CharSpec): Char3DRig {
     let r = this.rigs.get(key);
-    if (!r) { r = new Char3DRig(spec); if (this.layer !== undefined) r.setLayer(this.layer); this.rigs.set(key, r); this.root.add(r.group); }
+    if (!r) { r = new Char3DRig(spec); if (this.layer !== undefined) r.setLayer(this.layer); this.rigs.set(key, r); this.root.add(r.group); r.world = this.colliders; }
     this.used.add(key); r.group.visible = true;
     return r;
   }
@@ -62,6 +85,8 @@ export class Char3DPool {
   check() { return checkRigs([...this.rigs].filter(([k]) => this.used.has(k))); }
   /** camera-guard subjects (look/camguard.ts) of every rig used this frame */
   camSubjects() { const e = [...this.rigs].filter(([k]) => this.used.has(k)); return rigSubjects(e.map(([, r]) => r), e.map(([k]) => k)); }
+  /** world-collision QA of every rig used this frame: deepest penetration per rig (world metres) */
+  worldCheck() { return [...this.rigs].filter(([k, r]) => this.used.has(k) && r.group.visible).map(([k, r]) => ({ key: k, rig: r, hits: r.worldCheck() })); }
   /** rigs used this frame */
   usedRigs() { return [...this.rigs].filter(([k]) => this.used.has(k)).map(([, r]) => r); }
   dispose() { for (const r of this.rigs.values()) r.dispose(); this.rigs.clear(); }

@@ -359,3 +359,92 @@ Limits:
 - Weight shift moves the root: a body-space `handTargets` (`space: "body"`) moves with the body by design; use world space to pin it.
 - No automatic talking detection (there is no speech state in chars3d); shorts must pass `talk`.
 - Fidget is an elbow-bend pulse (mitten hands have no fingers).
+
+## World collision: no walking through walls (2026-12-03)
+
+Characters no longer stand half inside walls, walk through doors / houses / props or reach into them. Module
+`src/chars3d/colliders.ts`, wired into `Char3DRig.apply` (rig.ts) and `Char3DPool` (cast.ts). **Default ON** for every
+rig that has colliders. Pure in t (no state between frames): a frame rendered alone is identical to the same frame in
+a full render (the QA re-renders sampled frames in a fresh world and compares).
+
+### Colliders (static registry)
+- `pool.collideWith(world.root)` — call ONCE at the end of the world's constructor (minotaur + bear do). Builds oriented
+  boxes from every static mesh: Batch pieces (exact per-piece boxes, recorded by `Batch.add` in the video's build.ts →
+  `mesh.userData.colliderPieces`; slanted quads / rotated crates get a box aligned to their plane, `fitPiece`) and loose
+  meshes (geometry bounding box). Skipped: transparent / additive / no-depth-write materials (glows), InstancedMesh,
+  outline hulls, anything bigger than 120 m (sky, ground), the pool's own characters.
+- Opt out a mesh / subtree: `obj.userData.noCollide = true` (moving or breakable things: BreakWalls the beast bursts
+  through, the trapdoor lid, the swinging stairwell door, props placed per frame).
+- Tags: `batch.tag = "pile" | "stairs" | ...` before `b.add(...)` (null = derive: "wall" ≥ 1.8 m tall, else "prop";
+  `false` = never collide). Built-in meanings: `foliage` (tree canopies: soft, never collide), `stairs` (steps below
+  the hips are terrain), `overhead` (always treated as a lintel/awning).
+- Manual: `W.addBox(min, max, tag)`, `W.addOBB(c, q, half, tag)`, `W.addCapsule(a, b, r, tag)`; per frame only
+  `W.addDynamic(...)` (cleared by `pool.begin()`). Without `collideWith`, a pool builds a default on first use from
+  Batch pieces + meshes flagged `userData.collide` only (deterministic). Old shorts whose build.ts does not record
+  pieces get no colliders → behave exactly as before.
+- Only colliders whose source is visible right now count (the per-shot set groups are toggled before staging).
+
+### What the rig does each apply()
+1. **Body model** (`rig.worldParts()`): head ellipsoid from the real head bbox (hair, hat, glasses included), torso
+   ellipsoid, pelvis (or skirt / nightgown hem), legs as capsule samples, feet ellipsoids; arms + hands for the limb clamp.
+2. **Root depenetration**: pushes the whole character out horizontally along the shortest way (Gauss-Seidel over the
+   touching colliders, 3 sweeps); feet stay on the ground (y never changes). Not pushed by: floors / curbs / steps
+   under the feet (top ≤ feet + max(0.22 m, 0.12·scale)), the seat / bed / pile under the hips (and chair legs when
+   seated), tree foliage, `ignore` tags, and OVERHEAD pieces (bottom above the head centre AND ≥ 1.9 m over the feet:
+   lintels, awnings, beams, lantern brackets — the root is not shoved by its hair; `world: { overhead: true }` to push).
+3. **Walk paths** (`state.path = { at: (t) => V3, t0, dt? }`): the rig marches the path from t0 to t on a fixed
+   1/15 s grid and slides it along walls; a head-on obstacle with a free side is walked around (side chosen once per
+   obstacle), a wall with no free side stops the walker; once clear it drifts back sideways onto its line (never
+   faster than its own pace: no skating). More than 2.5 m off its path → falls back to the per-frame push. The walker
+   helpers of minotaur/bear return `wk.path`; pass `path: wk.path` next to `position: wk.pos`.
+4. **Limb clamp**: upper arm / forearm / hand samples inside a collider → the hand target is pushed out along the
+   contact normal and the arm re-solved with the existing arm IK (pole pushed away too), 4 iterations. Contact is
+   allowed (the hand rests on the surface). `handTargets.R = { at, contact: true }` = a deliberate touch (knock on a
+   door, palm on a wall): may press in up to 40 % of the hand radius, never deeper.
+5. **Placement helper**: a static placement (no path) that was inside something is moved out and logged once:
+   `[chars3d] boy placed inside the world at (x, z): moved 7 cm to a free spot (x, z)`. If the push cannot free it
+   (> 6 cm left) the nearest free spot within 1.6 m is used (`[snapped]`). `freeSpot(W, parts, ctx)` is exported.
+
+### Switches
+- Global: `--props='{"chars3dCollide":false}'` (node: `setWorldCollideGlobal(false)`).
+- Per spec: `rig: { world: false }`. Per state: `world: false`, or `world: { root?, limbs?, ignore?: string[], overhead? }`
+  e.g. the dad asleep IN the pile of stolen things: `world: { ignore: ["pile"] }`.
+- Inspect: `rig.lastWorld` (push, slide, limb fixes, snapped), `rig.worldCheck()` (remaining depth per part).
+
+### QA
+- `node scripts/collide-qa.mjs --video=minotaur [--every=1] [--shots=4,7] [--min=0.02]` — builds the real World in node
+  (canvas stubbed), runs every frame BEFORE (collision off) and AFTER, prints per shot the char-frames with a part
+  deeper than 2 cm (body / limb / overhead / opted-out), worst offender (character.part, collider tag, frame), max push,
+  max path slide, pop (extra per-frame motion caused by collision; > 3 cm/f flagged POP), limb fixes, snaps, the
+  world.update cost, and a determinism check. JSON in out/collide-qa/<video>.json. Exit 1 if AFTER has body/limb hits.
+- `node scripts/collide-stills.mjs --comp=MinotaurShort --frames=852,2021 --scale=0.5 --out=...` renders each frame
+  BEFORE / AFTER (+ render time).
+
+### Results (2026-12-03, every frame, depth > 2 cm)
+| short | frames | BEFORE body / limb / overhead | AFTER body / limb / overhead | world.update CPU |
+|---|---|---|---|---|
+| minotaur | 4850 | 304 / 159 / 13 | **0 / 0** / 13 | 0.81 → 0.95 ms/frame |
+| bear | 1740 | 133 / 158 / 0 | **0 / 0** / 0 | 0.67 → 1.88 ms/frame |
+Determinism: 50 + 18 sampled frames re-rendered alone in a fresh world: 0 differ. Max pop 2.5 cm/frame.
+Render cost (stills, 0.5 scale, swangle, same browser): minotaur 12.4-13.1 s after vs 9.5-12.4 s before (first still
+21.6 s = warm-up), bear 56-60 s both ways: no measurable change (the layer is ~0.1-1.2 ms CPU per frame).
+Before/after sheet: [not in repo: chars3d/collide_before_after.jpg] (stills + QA logs: [not in repo: chars3d/collide/]).
+The 13 minotaur overhead frames are shot 16 (the beast's 3 m head passing the bakery's lintel as it bursts in): left by design.
+
+### Staging changes made with it
+- minotaur: BreakWalls / trapdoor lid / lantern glows / windows opt out; the pile is tagged `pile` and the sleeping dad
+  (shots 32-33) ignores it; walkers pass `path`; shots 9 / 18 / 22 now place the dad before `toBody()` (they read the
+  previous frame's placement before: a frame rendered alone differed — a pre-existing purity bug the QA found).
+- bear: the stairwell door leaf / rain opt out; steps tagged `stairs`; tree canopies `foliage`; two park bushes that grew
+  through the east benches (z 0 and 56) moved 1.5 m along the path (an extra sat inside one); walkers pass `path`.
+
+### Known limits
+- Bodies are ellipsoids / capsule samples, colliders are boxes: a round prop (barrel, bush lobe) is treated as its box;
+  a loose mesh with an odd shape (an L-shaped model) collides as its bounding box — record it as Batch pieces or add
+  boxes manually. Characters vs characters is still the camera guard's / staging's job (not this layer).
+- Vertical contacts never move the root (heads under ceilings / lintels, seats): reported by the QA, not fixed.
+- A static placement that is animated without a path (e.g. a lerped position) is pushed per frame; snapping can jump
+  if it toggles — give moving characters a `path`.
+- Feet / legs are not IK-clamped: the root push keeps them out (a foot striding into a wall pushes the whole body).
+- Characters that stand INSIDE a wall on purpose (the old lady leaning out of her window, minotaur shot 17) are now
+  moved out in front of the wall (57 cm): opt them out with `world: false` if the shot needs the old staging.

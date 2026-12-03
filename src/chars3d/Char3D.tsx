@@ -5,6 +5,7 @@ import React, { useEffect, useMemo } from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import type { CharSpec } from "./types";
 import { Char3DRig, type CharState } from "./rig";
+import type { WorldColliders } from "./colliders";
 
 export type Char3DProps = Omit<CharState, "t"> & {
   spec: CharSpec;
@@ -15,9 +16,11 @@ export type Char3DProps = Omit<CharState, "t"> & {
   castShadow?: boolean;
   /** get the rig (for DOF focus: rig.headWorld()) */
   onRig?: (r: Char3DRig) => void;
+  /** world colliders (colliders.ts): the character is kept out of walls / props, its hands off them */
+  colliders?: WorldColliders | null;
 };
 
-export const Char3D: React.FC<Char3DProps> = ({ spec, t, layer, castShadow, onRig, ...state }) => {
+export const Char3D: React.FC<Char3DProps> = ({ spec, t, layer, castShadow, onRig, colliders, ...state }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const key = JSON.stringify(spec);
@@ -25,6 +28,7 @@ export const Char3D: React.FC<Char3DProps> = ({ spec, t, layer, castShadow, onRi
   const rig = useMemo(() => new Char3DRig(spec), [key]);
   useMemo(() => { if (layer !== undefined) rig.setLayer(layer); if (castShadow !== undefined) rig.setShadows(castShadow); }, [rig, layer, castShadow]);
   useEffect(() => () => rig.dispose(), [rig]);
+  rig.world = colliders ?? null;
   rig.apply({ ...state, t: t ?? frame / fps });
   onRig?.(rig);
   return <primitive object={rig.group} dispose={null} />;

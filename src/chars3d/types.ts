@@ -71,7 +71,7 @@ export type CharSpec = {
   };
   outline?: { scale?: number; rim?: boolean };
   /** rig guards (default on): joint limits and the self-collision guard (hands out of body / head / face) */
-  rig?: { limits?: boolean; collide?: boolean; /** alive-idle layer (default on): false = off, a number scales it */ idle?: boolean | number };
+  rig?: { limits?: boolean; collide?: boolean; /** alive-idle layer (default on): false = off, a number scales it */ idle?: boolean | number; /** world collision (default on when the rig has colliders; colliders.ts) */ world?: boolean };
   /** cel bands (3 = shadow/mid/lit) */
   toonSteps?: number;
 };
