@@ -94,3 +94,18 @@ Full guide: `docs/CAMERA_GUIDE.md`.
 - **`ensureFill(hemi)`.** A minimum hemisphere fill.
 - Opt out of all three with `--props='{"shadowFix":false}'`.
 - **QA:** `node scripts/scene-qa.mjs --video=bear` (numeric), `--stills --comp=BearShort --frames=...` (near-black % + guard log).
+
+## CLEAN look (2026-12-03): the default for NEW shorts
+Full guide: `docs/CLEAN_LOOK_GUIDE.md` (copy in `src/look/`).
+- CLEAN is a second preset next to CINEMATIC. It adds:
+  - physically based world light: a gradient-sky image-based light, one key sun, hemisphere bounce and a camera-side fill;
+  - soft fitted PCF shadows and subtle N8AO;
+  - palette fog and height haze;
+  - bloom on practical lights only, and neutral / ACES / AgX tone mapping;
+  - seven scene palettes;
+  - PBR world materials with procedural triplanar detail;
+  - deterministic particles (snow / rain / dust / embers / fireflies / motes / debris);
+  - hero-framing helpers.
+- It has no grain, chromatic aberration, hatching or world outlines. Characters (chars3d) and subtitles are untouched.
+- Opt in with `lookMode("clean")` + `cleanPreset()` + `CleanFX` (see `src/videos/cleanlook/CleanLookTest.tsx`). Per render: `--props='{"look":"clean"}'`.
+- Old shorts keep calling `lookPreset()`, which ignores "clean", so they stay pixel-identical.

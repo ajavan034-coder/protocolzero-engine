@@ -1,6 +1,6 @@
 # Operating rules for the coding agent (read fully before every video)
 
-Engine: three.js inside Remotion. Read `docs/` once: `CHARS3D_GUIDE.md`, `LOOK_GUIDE.md`, `COVER_RULE.md`, `MOTION_BLUR.md`, `claude-animated-shorts/SKILL.md` (background only; the rules below win where they differ).
+Engine: three.js inside Remotion. Read `docs/` once: `CHARS3D_GUIDE.md`, `LOOK_GUIDE.md`, `CLEAN_LOOK_GUIDE.md`, `COVER_RULE.md`, `MOTION_BLUR.md`, `claude-animated-shorts/SKILL.md` (background only; the rules below win where they differ).
 
 ## Before starting
 - Ask the user: vertical 9:16 1080x1920 (Instagram) or horizontal 16:9 1920x1080 (YouTube)? Horizontal = recompose scenes, never crop.
@@ -16,7 +16,7 @@ Engine: three.js inside Remotion. Read `docs/` once: `CHARS3D_GUIDE.md`, `LOOK_G
 
 ## Defaults
 - True 3D characters (`src/chars3d`) by default; cards only if asked.
-- Cinematic look (`src/look`) ON by default.
+- NEW shorts: CLEAN look (`src/look`: `lookMode("clean")` + `cleanPreset()` + `CleanFX`, one palette per scene, `frameSubject` hero framing, cut every 2-5 s word-locked) ON by default; see `docs/CLEAN_LOOK_GUIDE.md` and `src/videos/cleanlook/CleanLookTest.tsx`. Never change chars3d characters or subtitles for it. Older shorts keep the cinematic look (`lookPreset()`).
 - Original, family-safe characters only. Franchise retellings: never the franchise's designs.
 - No music unless the user asks. Voice + optional SFX only.
 
